@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="A private world, written for one heart." />
+  <title>For You</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=DM+Sans:opsz,wght@9..40,300;9..40,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --midnight: #0a0f1f;
+      --midnight-soft: #121a2e;
+      --rose: #c9a0a8;
+      --rose-dust: #b88994;
+      --ivory: #f5f0e8;
+      --ivory-muted: #d8cfc4;
+      --gold: #c4a574;
+      --gold-soft: rgba(196, 165, 116, 0.35);
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-slow: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      scrollbar-width: thin;
+      scrollbar-color: var(--gold-soft) transparent;
+    }
+
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      font-weight: 300;
+      background: var(--midnight);
+      color: var(--ivory);
+      overflow-x: hidden;
+      cursor: default;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body.portal-locked { overflow: hidden; height: 100vh; }
+
+    /* Ambient canvas */
+    #ambient {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* Scroll-driven sky */
+    .sky {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background: linear-gradient(
+        165deg,
+        var(--sky-top, #0a0f1f) 0%,
+        var(--sky-mid, #151c32) 45%,
+        var(--sky-bottom, #1a1520) 100%
+      );
+      transition: background 0.1s linear;
+    }
+
+    .sky::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse 80% 50% at 50% 100%, var(--glow-color, rgba(201, 160, 168, 0.08)), transparent 70%);
+      opacity: var(--glow-opacity, 0.6);
+      transition: opacity 0.6s var(--ease-out);
+    }
+
+    .grain {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.04;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* Progress whisper */
+    .scroll-whisper {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 1px;
+      width: 0%;
+      background: linear-gradient(90deg, transparent, var(--gold), transparent);
+      z-index: 100;
+      box-shadow: 0 0 20px var(--gold-soft);
+    }
+
+    /* ========== PORTAL (opening gate) ========== */
+    .portal {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--midnight);
+      transition: opacity 1.4s var(--ease-slow), visibility 1.4s;
+    }
+
+    .portal.dismissed {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .portal-gates {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      pointer-events: none;
+    }
+
+    .portal-gate {
+      flex: 1;
+      background: linear-gradient(135deg, #0d1224 0%, #14182c 50%, #1a1420 100%);
+      border-bottom: 1px solid var(--gold-soft);
+      transition: transform 2.2s var(--ease-slow);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .portal-gate::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(196, 165, 116, 0.06), transparent);
+    }
+
+    .portal-gate--left {
+      border-right: 1px solid rgba(196, 165, 116, 0.15);
+      transform-origin: left center;
+    }
+
+    .portal-gate--right {
+      border-left: 1px solid rgba(196, 165, 116, 0.15);
+      transform-origin: right center;
+    }
+
+    .portal.opening .portal-gate--left { transform: translateX(-100%); }
+    .portal.opening .portal-gate--right { transform: translateX(100%); }
+
+    .portal-inner {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      padding: 2rem;
+      max-width: 42rem;
+      transition: opacity 0.8s var(--ease-out), transform 0.8s var(--ease-out);
+    }
+
+    .portal.opening .portal-inner {
+      opacity: 0;
+      transform: scale(0.96) translateY(-12px);
+    }
+
+    .portal-eyebrow {
+      font-size: 0.65rem;
+      letter-spacing: 0.45em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 2.5rem;
+      opacity: 0.85;
+    }
+
+    .portal-line {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(2rem, 6vw, 3.5rem);
+      font-weight: 300;
+      line-height: 1.35;
+      letter-spacing: 0.02em;
+      color: var(--ivory);
+      font-style: italic;
+    }
+
+    .portal-line em {
+      font-style: italic;
+      color: var(--rose);
+    }
+
+    .portal-sub {
+      margin-top: 2rem;
+      font-size: 0.85rem;
+      color: var(--ivory-muted);
+      letter-spacing: 0.12em;
+      opacity: 0.7;
+    }
+
+    .portal-enter {
+      margin-top: 3.5rem;
+      padding: 1rem 2.5rem;
+      background: transparent;
+      border: 1px solid rgba(196, 165, 116, 0.4);
+      color: var(--ivory);
+      font-family: inherit;
+      font-size: 0.7rem;
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      cursor: pointer;
+      border-radius: 0;
+      transition: background 0.5s var(--ease-out), border-color 0.5s, box-shadow 0.5s;
+    }
+
+    .portal-enter:hover {
+      background: rgba(196, 165, 116, 0.08);
+      border-color: var(--gold);
+      box-shadow: 0 0 40px var(--gold-soft);
+    }
+
+    /* ========== MAIN FLOW ========== */
+    main {
+      position: relative;
+      z-index: 2;
+    }
+
+    section {
+      position: relative;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(4rem, 12vh, 8rem) clamp(1.5rem, 8vw, 6rem);
+    }
+
+    .screen {
+      width: 100%;
+      max-width: 52rem;
+      margin: 0 auto;
+    }
+
+    /* Hero after portal */
+    .hero {
+      min-height: 100vh;
+      min-height: 100dvh;
+      flex-direction: column;
+      text-align: center;
+    }
+
+    .hero-ghost {
+      font-size: 0.65rem;
+      letter-spacing: 0.5em;
+      text-transform: uppercase;
+      color: var(--rose);
+      margin-bottom: 3rem;
+      opacity: 0;
+      transform: translateY(20px);
+    }
+
+    .hero-ghost.visible {
+      opacity: 0.7;
+      transform: translateY(0);
+      transition: opacity 1.2s var(--ease-out), transform 1.2s var(--ease-out);
+    }
+
+    .hero-title {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(2.5rem, 8vw, 5rem);
+      font-weight: 300;
+      line-height: 1.15;
+      letter-spacing: -0.01em;
+      opacity: 0;
+      transform: translateY(40px);
+    }
+
+    .hero-title.visible {
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 1.6s var(--ease-slow) 0.2s, transform 1.6s var(--ease-slow) 0.2s;
+    }
+
+    .hero-title em {
+      font-style: italic;
+      color: var(--rose);
+    }
+
+    .scroll-cue {
+      position: absolute;
+      bottom: 3rem;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.75rem;
+      opacity: 0;
+      transition: opacity 1s 1.5s;
+    }
+
+    .scroll-cue.visible { opacity: 0.5; }
+
+    .scroll-cue span {
+      font-size: 0.6rem;
+      letter-spacing: 0.4em;
+      text-transform: uppercase;
+      color: var(--ivory-muted);
+    }
+
+    .scroll-cue .line {
+      width: 1px;
+      height: 48px;
+      background: linear-gradient(to bottom, var(--gold), transparent);
+      animation: pulse-line 2.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse-line {
+      0%, 100% { transform: scaleY(0.6); opacity: 0.4; }
+      50% { transform: scaleY(1); opacity: 1; }
+    }
+
+    /* Poetic fragments strip */
+    .fragments {
+      min-height: auto;
+      padding: clamp(6rem, 20vh, 12rem) clamp(1.5rem, 8vw, 6rem);
+    }
+
+    .fragment {
+      text-align: center;
+      margin-bottom: clamp(5rem, 15vh, 10rem);
+      opacity: 0;
+      transform: translateY(50px);
+      transition: opacity 1.4s var(--ease-out), transform 1.4s var(--ease-out);
+    }
+
+    .fragment.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .fragment p {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(1.75rem, 4.5vw, 2.75rem);
+      font-weight: 300;
+      line-height: 1.45;
+      color: var(--ivory);
+      max-width: 28ch;
+      margin: 0 auto;
+    }
+
+    .fragment--whisper p {
+      font-size: clamp(1.25rem, 3vw, 1.65rem);
+      color: var(--ivory-muted);
+      font-style: italic;
+    }
+
+  .fragment .accent {
+      display: block;
+      margin-top: 1.5rem;
+      font-size: 0.65rem;
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      color: var(--gold);
+      opacity: 0.6;
+    }
+
+    /* Chapter gates */
+    .chapter-gate {
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .gate-frame {
+      position: relative;
+      width: 100%;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gate-doors {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .gate-door {
+      flex: 1;
+      background: linear-gradient(180deg, var(--door-top, #0f1428), var(--door-bottom, #18121c));
+      transition: transform 1.8s var(--ease-slow);
+      position: relative;
+    }
+
+    .gate-door--l {
+      transform-origin: left center;
+      border-right: 1px solid rgba(196, 165, 116, 0.12);
+    }
+
+    .gate-door--r {
+      transform-origin: right center;
+      border-left: 1px solid rgba(196, 165, 116, 0.12);
+    }
+
+    .chapter-gate.unlocked .gate-door--l { transform: translateX(-102%); }
+    .chapter-gate.unlocked .gate-door--r { transform: translateX(102%); }
+
+    .gate-emblem {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 4;
+      width: 2px;
+      height: 60px;
+      background: linear-gradient(to bottom, transparent, var(--gold), transparent);
+      opacity: 1;
+      transition: opacity 0.6s, transform 0.6s;
+    }
+
+    .chapter-gate.unlocked .gate-emblem {
+      opacity: 0;
+      transform: translate(-50%, -50%) scaleY(0);
+    }
+
+    .gate-content {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 54rem;
+      padding: clamp(4rem, 12vh, 8rem) clamp(1.5rem, 8vw, 6rem);
+      opacity: 0;
+      transform: translateY(30px);
+      transition: opacity 1.2s var(--ease-out) 0.6s, transform 1.2s var(--ease-out) 0.6s;
+    }
+
+    .chapter-gate.unlocked .gate-content {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .chapter-label {
+      font-size: 0.6rem;
+      letter-spacing: 0.55em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 2rem;
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+    }
+
+    .chapter-label::after {
+      content: '';
+      flex: 1;
+      max-width: 80px;
+      height: 1px;
+      background: linear-gradient(90deg, var(--gold-soft), transparent);
+    }
+
+    .chapter-headline {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(2.25rem, 6vw, 4rem);
+      font-weight: 300;
+      line-height: 1.2;
+      margin-bottom: 3rem;
+      letter-spacing: 0.01em;
+    }
+
+    .verse-grid {
+      display: flex;
+      flex-direction: column;
+      gap: clamp(2rem, 5vh, 3.5rem);
+    }
+
+    .verse {
+      opacity: 0;
+      transform: translateX(-20px);
+      transition: opacity 1s var(--ease-out), transform 1s var(--ease-out);
+    }
+
+    .chapter-gate.unlocked .verse {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    .chapter-gate.unlocked .verse:nth-child(1) { transition-delay: 0.9s; }
+    .chapter-gate.unlocked .verse:nth-child(2) { transition-delay: 1.1s; }
+    .chapter-gate.unlocked .verse:nth-child(3) { transition-delay: 1.3s; }
+    .chapter-gate.unlocked .verse:nth-child(4) { transition-delay: 1.5s; }
+    .chapter-gate.unlocked .verse:nth-child(5) { transition-delay: 1.7s; }
+
+    .verse-line {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      line-height: 1.65;
+      color: var(--ivory-muted);
+      font-weight: 300;
+    }
+
+    .verse-line strong {
+      color: var(--ivory);
+      font-weight: 400;
+    }
+
+    .pull-quote {
+      margin-top: 3rem;
+      padding-left: 1.5rem;
+      border-left: 1px solid var(--gold-soft);
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(1.5rem, 3.5vw, 2rem);
+      font-style: italic;
+      color: var(--rose);
+      line-height: 1.5;
+      opacity: 0;
+      transition: opacity 1.2s var(--ease-out) 1.8s;
+    }
+
+    .chapter-gate.unlocked .pull-quote { opacity: 1; }
+
+    /* Memory constellation */
+    .constellation {
+      min-height: auto;
+      padding-bottom: clamp(8rem, 20vh, 14rem);
+    }
+
+    .constellation-title {
+      text-align: center;
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(1.5rem, 4vw, 2.25rem);
+      font-weight: 300;
+      color: var(--ivory-muted);
+      margin-bottom: clamp(4rem, 10vh, 7rem);
+      opacity: 0;
+      transform: translateY(30px);
+      transition: opacity 1s, transform 1s;
+    }
+
+    .constellation-title.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .orbit {
+      display: grid;
+      gap: 2rem;
+      max-width: 40rem;
+      margin: 0 auto;
+    }
+
+    @media (min-width: 768px) {
+      .orbit { grid-template-columns: 1fr 1fr; gap: 2.5rem; }
+      .orbit-card--center { grid-column: 1 / -1; max-width: 22rem; margin: 0 auto; }
+    }
+
+    .orbit-card {
+      padding: 2.5rem 2rem;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(196, 165, 116, 0.12);
+      border-radius: 2px;
+      backdrop-filter: blur(12px);
+      opacity: 0;
+      transform: translateY(40px) scale(0.98);
+      transition: opacity 1s var(--ease-out), transform 1s var(--ease-out), border-color 0.4s, box-shadow 0.4s;
+    }
+
+    .orbit-card.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .orbit-card:nth-child(1).visible { transition-delay: 0s; }
+    .orbit-card:nth-child(2).visible { transition-delay: 0.2s; }
+    .orbit-card:nth-child(3).visible { transition-delay: 0.4s; }
+
+    .orbit-card:hover {
+      border-color: rgba(201, 160, 168, 0.25);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3), 0 0 40px var(--gold-soft);
+    }
+
+    .orbit-card h3 {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 1.5rem;
+      font-weight: 400;
+      color: var(--rose);
+      margin-bottom: 0.75rem;
+    }
+
+    .orbit-card p {
+      font-size: 0.95rem;
+      line-height: 1.75;
+      color: var(--ivory-muted);
+    }
+
+    /* Parallax drift layer */
+    .drift {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      pointer-events: none;
+      opacity: 0.25;
+      will-change: transform;
+    }
+
+    .drift--rose {
+      width: 300px;
+      height: 300px;
+      background: var(--rose);
+      top: 10%;
+      right: -5%;
+    }
+
+    .drift--gold {
+      width: 200px;
+      height: 200px;
+      background: var(--gold);
+      bottom: 20%;
+      left: -5%;
+      opacity: 0.15;
+    }
+
+    /* Closing */
+    .closing {
+      min-height: 100vh;
+      min-height: 100dvh;
+      text-align: center;
+      flex-direction: column;
+    }
+
+    .closing-ring {
+      width: 120px;
+      height: 120px;
+      border: 1px solid var(--gold-soft);
+      border-radius: 50%;
+      margin: 0 auto 3rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transform: scale(0.8);
+      transition: opacity 1.2s, transform 1.2s var(--ease-out);
+      box-shadow: 0 0 60px var(--gold-soft), inset 0 0 40px rgba(196, 165, 116, 0.05);
+    }
+
+    .closing-ring.visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .closing-ring span {
+      font-size: 0.55rem;
+      letter-spacing: 0.4em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    .closing-promise {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(2rem, 6vw, 3.5rem);
+      font-weight: 300;
+      line-height: 1.35;
+      max-width: 18ch;
+      margin: 0 auto 2rem;
+      opacity: 0;
+      transform: translateY(30px);
+      transition: opacity 1.4s 0.3s, transform 1.4s 0.3s;
+    }
+
+    .closing-promise.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .closing-promise em {
+      font-style: italic;
+      color: var(--rose);
+    }
+
+    .closing-sign {
+      font-size: 0.7rem;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--ivory-muted);
+      opacity: 0;
+      transition: opacity 1s 0.8s;
+    }
+
+    .closing-sign.visible { opacity: 0.6; }
+
+    .closing-fade {
+      margin-top: 4rem;
+      width: 1px;
+      height: 0;
+      background: linear-gradient(to bottom, var(--gold), transparent);
+      margin-left: auto;
+      margin-right: auto;
+      transition: height 2s var(--ease-slow) 1.2s;
+    }
+
+    .closing-fade.visible { height: 80px; }
+
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+      html { scroll-behavior: auto; }
+      .portal-gate, .gate-door { transition: none; }
+      .portal.opening .portal-gate--left,
+      .portal.opening .portal-gate--right { transform: none; opacity: 0; }
+      .chapter-gate.unlocked .gate-door--l,
+      .chapter-gate.unlocked .gate-door--r { transform: none; opacity: 0; }
+    }
+  </style>
+</head>
+<body class="portal-locked">
+
+  <div class="sky" id="sky"></div>
+  <canvas id="ambient" aria-hidden="true"></canvas>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="scroll-whisper" id="scrollWhisper" aria-hidden="true"></div>
+
+  <!-- PORTAL -->
+  <div class="portal" id="portal" role="dialog" aria-label="Enter">
+    <div class="portal-gates" aria-hidden="true">
+      <div class="portal-gate portal-gate--left"></div>
+      <div class="portal-gate portal-gate--right"></div>
+    </div>
+    <div class="portal-inner">
+      <p class="portal-eyebrow">A private world</p>
+      <h1 class="portal-line">Today is not about my flaws.<br />It is about <em>you</em>.</h1>
+      <p class="portal-sub">Scroll only when you are ready</p>
+      <button type="button" class="portal-enter" id="portalEnter">Open the first gate</button>
+    </div>
+  </div>
+
+  <main id="main" hidden>
+    <!-- HERO -->
+    <section class="hero" data-mood="dawn">
+      <div class="drift drift--rose" data-parallax="0.15"></div>
+      <div class="screen">
+        <p class="hero-ghost reveal-on-load">These past days were heavy on both of us</p>
+        <h1 class="hero-title reveal-on-load">
+          Through the pain,<br />
+          I kept seeing something <em>rare</em>
+        </h1>
+      </div>
+      <div class="scroll-cue reveal-on-load" aria-hidden="true">
+        <span>Drift downward</span>
+        <div class="line"></div>
+      </div>
+    </section>
+
+    <!-- FRAGMENTS -->
+    <section class="fragments" data-mood="twilight" aria-label="Fragments">
+      <div class="screen">
+        <article class="fragment">
+          <p>I don't think you know how rare your heart is.</p>
+        </article>
+        <article class="fragment fragment--whisper">
+          <p>Even after silence, distance, and broken-feeling moments — you stayed kind.</p>
+          <span class="accent">I noticed everything</span>
+        </article>
+        <article class="fragment">
+          <p>Patient while hurting.<br />Caring when you had reasons not to.<br />Soft when everything grew heavy.</p>
+        </article>
+        <article class="fragment">
+          <p>That kind of love<br />does not happen often.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- CHAPTER I: ADMIRATION -->
+    <section class="chapter-gate" id="ch-admiration" data-chapter data-mood="admiration">
+      <div class="gate-frame">
+        <div class="gate-doors" aria-hidden="true">
+          <div class="gate-door gate-door--l"></div>
+          <div class="gate-door gate-door--r"></div>
+        </div>
+        <div class="gate-emblem" aria-hidden="true"></div>
+        <div class="drift drift--gold" data-parallax="0.08"></div>
+        <div class="gate-content">
+          <p class="chapter-label">Chapter I — Admiration</p>
+          <h2 class="chapter-headline">You never loved loudly<br />just for show</h2>
+          <div class="verse-grid">
+            <div class="verse">
+              <p class="verse-line">Your love lives in <strong>patience</strong>, in <strong>understanding</strong>, in the quiet act of <strong>staying</strong>.</p>
+            </div>
+            <div class="verse">
+              <p class="verse-line">You became important so slowly that one day my whole heart was already orbiting you — and it never felt forced.</p>
+            </div>
+            <div class="verse">
+              <p class="verse-line">Your presence became comfort. Your voice became peace. Your existence became something my soul leaned on without asking.</p>
+            </div>
+            <div class="verse">
+              <p class="verse-line">One of the softest and strongest people I have ever known — protecting my feelings while carrying your own pain.</p>
+            </div>
+          </div>
+          <blockquote class="pull-quote">"You are genuinely one of the most beautiful things I kept realizing."</blockquote>
+        </div>
+      </div>
+    </section>
+
+    <!-- MEMORY CONSTELLATION -->
+    <section class="constellation" data-mood="memory">
+      <div class="screen">
+        <p class="constellation-title reveal-item">Constellation of memory</p>
+        <div class="orbit">
+          <article class="orbit-card reveal-item">
+            <h3>Nights without sleep</h3>
+            <p>I stared at your pictures, kissed them like a fool, cried quietly — because my heart only wanted you near. Loving you never felt ordinary.</p>
+          </article>
+          <article class="orbit-card reveal-item">
+            <h3>Waiting that means something</h3>
+            <p>With anyone else, distance tires. With you, even waiting holds meaning. Loving you feels like walking toward something beautiful, no matter the road.</p>
+          </article>
+          <article class="orbit-card orbit-card--center reveal-item">
+            <h3>A few seconds</h3>
+            <p>I stayed outside longer than I admitted. When I saw you — even briefly — chaos inside me went quiet. That is what your presence does.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER II: REGRET -->
+    <section class="chapter-gate" id="ch-regret" data-chapter data-mood="regret">
+      <div class="gate-frame">
+        <div class="gate-doors" aria-hidden="true">
+          <div class="gate-door gate-door--l" style="--door-top:#120f1a;--door-bottom:#1a1218"></div>
+          <div class="gate-door gate-door--r" style="--door-top:#120f1a;--door-bottom:#1a1218"></div>
+        </div>
+        <div class="gate-emblem" aria-hidden="true"></div>
+        <div class="gate-content">
+          <p class="chapter-label">Chapter II — Honesty</p>
+          <h2 class="chapter-headline">I carry my mistakes<br />without making this about them</h2>
+          <div class="verse-grid">
+            <div class="verse">
+              <p class="verse-line">Many moments grew hard because of my immaturity — ways I failed to give you the peace you deserved.</p>
+            </div>
+            <div class="verse">
+              <p class="verse-line">I lied about how long I waited outside your house. I stayed longer. I was scolded. Still — seeing you for seconds felt like my heart finally arrived.</p>
+            </div>
+            <div class="verse">
+              <p class="verse-line">Sometimes I wonder how someone like you still chose someone like me — insecure, difficult, lost — and yet you gave understanding where most would leave.</p>
+            </div>
+          </div>
+          <blockquote class="pull-quote">"I will not forget the chances you gave me."</blockquote>
+        </div>
+      </div>
+    </section>
+
+    <!-- FRAGMENTS II -->
+    <section class="fragments" data-mood="healing" aria-label="Healing fragments">
+      <div class="screen">
+        <article class="fragment">
+          <p>Things changed.<br />Touch, closeness, feelings — harder to hold.</p>
+        </article>
+        <article class="fragment fragment--whisper">
+          <p>But I do not only want things from you.</p>
+          <span class="accent">I want to become safe for you</span>
+        </article>
+        <article class="fragment">
+          <p>Someone who adds peace.<br />Someone who makes your heart lighter — not heavier.</p>
+        </article>
+        <article class="fragment">
+          <p>Seeing you happy today, after exhausting days —<br />your smile mattered to me.<br />Your peace matters to me.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- CHAPTER III: HEALING -->
+    <section class="chapter-gate" id="ch-healing" data-chapter data-mood="healing">
+      <div class="gate-frame">
+        <div class="gate-doors" aria-hidden="true">
+          <div class="gate-door gate-door--l" style="--door-top:#0f1528;--door-bottom:#1a2035"></div>
+          <div class="gate-door gate-door--r" style="--door-top:#0f1528;--door-bottom:#1a2035"></div>
+        </div>
+        <div class="gate-emblem" aria-hidden="true"></div>
+        <div class="drift drift--rose" data-parallax="0.12"></div>
+        <div class="gate-content">
+          <p class="chapter-label">Chapter III — Healing</p>
+          <h2 class="chapter-headline">I want to grow beside you,<br />not against you</h2>
+          <div class="verse-grid">
+            <div class="verse">
+              <p class="verse-line">I want life to become softer for you. I want to protect your heart better — to fight <strong>with</strong> you, not against you.</p>
+            </div>
+            <div class="verse">
+              <p class="verse-line">My love overflows sometimes — intense, maybe a little crazy — because it is too real to always explain perfectly.</p>
+            </div>
+            <div class="verse">
+              <p class="verse-line">Not because you are perfect — but because your heart is beautiful. Your efforts are beautiful. The way you love is beautiful.</p>
+            </div>
+          </div>
+          <blockquote class="pull-quote">"You make chaos feel quiet."</blockquote>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER IV: COMMITMENT -->
+    <section class="chapter-gate" id="ch-commitment" data-chapter data-mood="commitment">
+      <div class="gate-frame">
+        <div class="gate-doors" aria-hidden="true">
+          <div class="gate-door gate-door--l" style="--door-top:#0a1220;--door-bottom:#1c1828"></div>
+          <div class="gate-door gate-door--r" style="--door-top:#0a1220;--door-bottom:#1c1828"></div>
+        </div>
+        <div class="gate-emblem" aria-hidden="true"></div>
+        <div class="gate-content">
+          <p class="chapter-label">Chapter IV — Commitment</p>
+          <h2 class="chapter-headline">Beyond attraction.<br />Beyond convenience.</h2>
+          <div class="verse-grid">
+            <div class="verse">
+              <p class="verse-line">I love you where your happiness enters my prayers — where your sadness genuinely hurts me — where difficult days end and my heart still chooses you naturally.</p>
+            </div>
+            <div class="verse">
+              <p class="verse-line">You are not only someone I love. You became part of how I breathe through life.</p>
+            </div>
+            <div class="verse">
+              <p class="verse-line">Still here. Still choosing you. Still grateful. Still wanting every version — time, distance, happiness, pain, healing, growth.</p>
+            </div>
+          </div>
+          <blockquote class="pull-quote">"You are the most loved woman in my life."</blockquote>
+        </div>
+      </div>
+    </section>
+
+    <!-- CLOSING -->
+    <section class="closing" data-mood="promise">
+      <div class="screen">
+        <div class="closing-ring reveal-item">
+          <span>Always</span>
+        </div>
+        <p class="closing-promise reveal-item">
+          I am <em>yours</em>.<br />
+          And I will never stop appreciating the way you love me.
+        </p>
+        <p class="closing-sign reveal-item">— with everything I am becoming for you</p>
+        <div class="closing-fade reveal-item" aria-hidden="true"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const portal = document.getElementById('portal');
+      const portalEnter = document.getElementById('portalEnter');
+      const main = document.getElementById('main');
+      const sky = document.getElementById('sky');
+      const scrollWhisper = document.getElementById('scrollWhisper');
+      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      const moods = {
+        dawn: { top: '#0a0f1f', mid: '#141a30', bottom: '#1a1522', glow: 'rgba(201, 160, 168, 0.1)', glowOp: 0.5 },
+        twilight: { top: '#0c1224', mid: '#1a1e38', bottom: '#221a28', glow: 'rgba(201, 160, 168, 0.14)', glowOp: 0.65 },
+        admiration: { top: '#0d1428', mid: '#1c2238', bottom: '#251c2a', glow: 'rgba(196, 165, 116, 0.12)', glowOp: 0.7 },
+        memory: { top: '#101528', mid: '#1a2438', bottom: '#2a1e2c', glow: 'rgba(201, 160, 168, 0.18)', glowOp: 0.75 },
+        regret: { top: '#0a0c14', mid: '#14121c', bottom: '#1a1218', glow: 'rgba(184, 137, 148, 0.08)', glowOp: 0.4 },
+        healing: { top: '#0e1628', mid: '#182438', bottom: '#1e2835', glow: 'rgba(196, 165, 116, 0.1)', glowOp: 0.6 },
+        commitment: { top: '#0a1020', mid: '#161c34', bottom: '#1c1830', glow: 'rgba(196, 165, 116, 0.16)', glowOp: 0.8 },
+        promise: { top: '#080c18', mid: '#12182c', bottom: '#1a1424', glow: 'rgba(196, 165, 116, 0.2)', glowOp: 0.9 }
+      };
+
+      function enterExperience() {
+        portal.classList.add('opening');
+        setTimeout(() => {
+          portal.classList.add('dismissed');
+          document.body.classList.remove('portal-locked');
+          main.hidden = false;
+          requestAnimationFrame(() => {
+            document.querySelectorAll('.reveal-on-load').forEach((el, i) => {
+              setTimeout(() => el.classList.add('visible'), 200 + i * 180);
+            });
+          });
+        }, prefersReduced ? 100 : 2200);
+      }
+
+      portalEnter.addEventListener('click', enterExperience);
+      portalEnter.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') enterExperience();
+      });
+
+      /* Ambient particles */
+      const canvas = document.getElementById('ambient');
+      const ctx = canvas.getContext('2d');
+      let particles = [];
+      let w, h;
+
+      function resizeCanvas() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      }
+
+      function initParticles() {
+        const count = prefersReduced ? 0 : Math.min(60, Math.floor((w * h) / 18000));
+        particles = Array.from({ length: count }, () => ({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: Math.random() * 1.2 + 0.3,
+          vx: (Math.random() - 0.5) * 0.15,
+          vy: (Math.random() - 0.5) * 0.1 - 0.05,
+          a: Math.random() * 0.4 + 0.1,
+          hue: Math.random() > 0.5 ? 'rose' : 'gold'
+        }));
+      }
+
+      function drawAmbient() {
+        if (!particles.length) return;
+        ctx.clearRect(0, 0, w, h);
+        particles.forEach((p) => {
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.x < 0) p.x = w;
+          if (p.x > w) p.x = 0;
+          if (p.y < 0) p.y = h;
+          if (p.y > h) p.y = 0;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = p.hue === 'rose'
+            ? `rgba(201, 160, 168, ${p.a})`
+            : `rgba(196, 165, 116, ${p.a * 0.7})`;
+          ctx.fill();
+        });
+        requestAnimationFrame(drawAmbient);
+      }
+
+      resizeCanvas();
+      initParticles();
+      if (!prefersReduced) drawAmbient();
+      window.addEventListener('resize', () => { resizeCanvas(); initParticles(); });
+
+      /* Scroll progress & mood */
+      function updateScroll() {
+        const doc = document.documentElement;
+        const scrollTop = window.scrollY;
+        const max = doc.scrollHeight - window.innerHeight;
+        const progress = max > 0 ? scrollTop / max : 0;
+        scrollWhisper.style.width = (progress * 100) + '%';
+
+        const sections = document.querySelectorAll('[data-mood]');
+        let active = 'dawn';
+        sections.forEach((sec) => {
+          const rect = sec.getBoundingClientRect();
+          if (rect.top < window.innerHeight * 0.55 && rect.bottom > window.innerHeight * 0.25) {
+            active = sec.dataset.mood;
+          }
+        });
+        const m = moods[active] || moods.dawn;
+        sky.style.setProperty('--sky-top', m.top);
+        sky.style.setProperty('--sky-mid', m.mid);
+        sky.style.setProperty('--sky-bottom', m.bottom);
+        sky.style.setProperty('--glow-color', m.glow);
+        sky.style.setProperty('--glow-opacity', m.glowOp);
+
+        document.querySelectorAll('[data-parallax]').forEach((el) => {
+          const speed = parseFloat(el.dataset.parallax) || 0.1;
+          const rect = el.closest('section')?.getBoundingClientRect();
+          if (rect) {
+            const offset = (rect.top + rect.height / 2 - window.innerHeight / 2) * speed;
+            el.style.transform = `translate3d(0, ${offset}px, 0)`;
+          }
+        });
+      }
+
+      /* Intersection observers */
+      const fragmentObs = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((e) => {
+            if (e.isIntersecting) {
+              e.target.classList.add('visible');
+              fragmentObs.unobserve(e.target);
+            }
+          });
+        },
+        { threshold: 0.35, rootMargin: '-5% 0px' }
+      );
+      document.querySelectorAll('.fragment').forEach((f) => fragmentObs.observe(f));
+
+      const revealObs = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((e) => {
+            if (e.isIntersecting) {
+              e.target.classList.add('visible');
+              revealObs.unobserve(e.target);
+            }
+          });
+        },
+        { threshold: 0.2, rootMargin: '0px 0px -8% 0px' }
+      );
+      document.querySelectorAll('.reveal-item, .constellation-title').forEach((el) => revealObs.observe(el));
+
+      const chapterObs = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((e) => {
+            if (e.isIntersecting) {
+              e.target.classList.add('unlocked');
+              chapterObs.unobserve(e.target);
+            }
+          });
+        },
+        { threshold: 0.25, rootMargin: '0px 0px -15% 0px' }
+      );
+      document.querySelectorAll('[data-chapter]').forEach((ch) => chapterObs.observe(ch));
+
+      let ticking = false;
+      window.addEventListener('scroll', () => {
+        if (!ticking) {
+          requestAnimationFrame(() => {
+            updateScroll();
+            ticking = false;
+          });
+          ticking = true;
+        }
+      }, { passive: true });
+
+      updateScroll();
+    })();
+  </script>
+</body>
+</html>
